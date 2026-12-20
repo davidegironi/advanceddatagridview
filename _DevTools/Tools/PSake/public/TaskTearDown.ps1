@@ -1,107 +1,74 @@
 
 function TaskTearDown {
     <#
-        .SYNOPSIS
-        Adds a scriptblock to the build that will be executed after each task
+    .SYNOPSIS
+    Adds a scriptblock to the build that will be executed after each task
 
-        .DESCRIPTION
-        This function will accept a scriptblock that will be executed after each task in the build script.
+    .DESCRIPTION
+    Use this for per-task teardown such as logging duration, checking
+    postconditions, or cleaning up temporary state. The completed
+    [PsakeTask] is passed as an optional argument with success/error info.
 
-        The scriptblock accepts an optional parameter which describes the Task being torn down.
+    .PARAMETER TearDown
+    Receives the completed task as an optional [PsakeTask] argument.
 
-        .PARAMETER teardown
-        A scriptblock to execute
+    .EXAMPLE
+    Task default -Depends Test
+    Task Test -Depends Compile, Clean {
+    }
+    Task Compile -Depends Clean {
+    }
+    Task Clean {
+    }
+    TaskTearDown {
+        "Running 'TaskTearDown' for task $context.Peek().currentTaskName"
+    }
+    The script above produces the following output:
 
-        .EXAMPLE
-        A sample build script is shown below:
+    ```
+    Executing task, Clean...
+    Running 'TaskTearDown' for task Clean
+    Executing task, Compile...
+    Running 'TaskTearDown' for task Compile
+    Executing task, Test...
+    Running 'TaskTearDown' for task Test
 
-        Task default -depends Test
+    Build Succeeded
+    ```
 
-        Task Test -depends Compile, Clean {
+    .EXAMPLE
+    Task default -Depends Test
+    Task Test -Depends Compile, Clean {}
+    Task Compile -Depends Clean {}
+    Task Clean {}
+    TaskTearDown {
+        param($task)
+        if ($task.Success) {
+            "Running 'TaskTearDown' for task $($task.Name) - success!"
+        } else {
+            "Running 'TaskTearDown' for task $($task.Name) - failed: $($task.ErrorMessage)"
         }
+    }
 
-        Task Compile -depends Clean {
-        }
+    The script above produces the following output:
 
-        Task Clean {
-        }
+    ```
+    Executing task, Clean...
+    Running 'TaskTearDown' for task Clean - success!
+    Executing task, Compile...
+    Running 'TaskTearDown' for task Compile - success!
+    Executing task, Test...
+    Running 'TaskTearDown' for task Test - success!
 
-        TaskTearDown {
-            "Running 'TaskTearDown' for task $context.Peek().currentTaskName"
-        }
-
-        The script above produces the following output:
-
-        Executing task, Clean...
-        Running 'TaskTearDown' for task Clean
-        Executing task, Compile...
-        Running 'TaskTearDown' for task Compile
-        Executing task, Test...
-        Running 'TaskTearDown' for task Test
-
-        Build Succeeded
-
-        .EXAMPLE
-        A sample build script demonstrating access to the task context is shown below:
-
-        Task default -depends Test
-
-        Task Test -depends Compile, Clean {
-        }
-
-        Task Compile -depends Clean {
-        }
-
-        Task Clean {
-        }
-
-        TaskTearDown {
-            param($task)
-
-            if ($task.Success) {
-                "Running 'TaskTearDown' for task $($task.Name) - success!"
-            } else {
-                "Running 'TaskTearDown' for task $($task.Name) - failed: $($task.ErrorMessage)"
-            }
-        }
-
-        The script above produces the following output:
-
-        Executing task, Clean...
-        Running 'TaskTearDown' for task Clean - success!
-        Executing task, Compile...
-        Running 'TaskTearDown' for task Compile - success!
-        Executing task, Test...
-        Running 'TaskTearDown' for task Test - success!
-
-        Build Succeeded
-
-        .LINK
-        Assert
-        .LINK
-        Exec
-        .LINK
-        FormatTaskName
-        .LINK
-        Framework
-        .LINK
-        Get-PSakeScriptTasks
-        .LINK
-        Include
-        .LINK
-        Invoke-psake
-        .LINK
-        Properties
-        .LINK
-        Task
-        .LINK
-        TaskSetup
+    Build Succeeded
+    ```
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [scriptblock]$teardown
+        [scriptblock]$TearDown
     )
 
-    $psake.context.Peek().taskTearDownScriptBlock = $teardown
+    Write-Debug "Registering TaskTearDown scriptblock"
+    $psake.Context.Peek().taskTearDownScriptBlock = $TearDown
 }

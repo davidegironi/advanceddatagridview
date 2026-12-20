@@ -1,102 +1,69 @@
 function TaskSetup {
     <#
-        .SYNOPSIS
-        Adds a scriptblock that will be executed before each task
+    .SYNOPSIS
+    Adds a scriptblock that will be executed before each task
 
-        .DESCRIPTION
-        This function will accept a scriptblock that will be executed before each task in the build script.
+    .DESCRIPTION
+    Use this for per-task setup that applies across all tasks, such as
+    logging, timing, or environment checks. The scriptblock receives the
+    current [PsakeTask] as an optional argument.
 
-        The scriptblock accepts an optional parameter which describes the Task being setup.
+    .PARAMETER Setup
+    Receives the current task as an optional [PsakeTask] argument.
 
-        .PARAMETER setup
-        A scriptblock to execute
+    .EXAMPLE
+    Task default -Depends Test
+    Task Test -Depends Compile, Clean {
+    }
+    Task Compile -Depends Clean {
+    }
+    Task Clean {
+    }
+    TaskSetup {
+        "Running 'TaskSetup' for task $context.Peek().currentTaskName"
+    }
 
-        .EXAMPLE
-        A sample build script is shown below:
+    The script above produces the following output:
 
-        Task default -depends Test
+    ```
+    Running 'TaskSetup' for task Clean
+    Executing task, Clean...
+    Running 'TaskSetup' for task Compile
+    Executing task, Compile...
+    Running 'TaskSetup' for task Test
+    Executing task, Test...
 
-        Task Test -depends Compile, Clean {
-        }
+    Build Succeeded
+    ```
+    .EXAMPLE
+    Task default -Depends Test
+    Task Test -Depends Compile, Clean {}
+    Task Compile -Depends Clean {}
+    Task Clean {}
+    TaskSetup {
+        param($task)
+        "Running 'TaskSetup' for task $($task.Name)"
+    }
 
-        Task Compile -depends Clean {
-        }
+    The script above produces the following output:
 
-        Task Clean {
-        }
+    ```
+    Running 'TaskSetup' for task Clean
+    Executing task, Clean...
+    Running 'TaskSetup' for task Compile
+    Executing task, Compile...
+    Running 'TaskSetup' for task Test
+    Executing task, Test...
 
-        TaskSetup {
-            "Running 'TaskSetup' for task $context.Peek().currentTaskName"
-        }
-
-        The script above produces the following output:
-
-        Running 'TaskSetup' for task Clean
-        Executing task, Clean...
-        Running 'TaskSetup' for task Compile
-        Executing task, Compile...
-        Running 'TaskSetup' for task Test
-        Executing task, Test...
-
-        Build Succeeded
-
-        .EXAMPLE
-        A sample build script showing access to the Task context is shown below:
-
-        Task default -depends Test
-
-        Task Test -depends Compile, Clean {
-        }
-
-        Task Compile -depends Clean {
-        }
-
-        Task Clean {
-        }
-
-        TaskSetup {
-            param($task)
-
-            "Running 'TaskSetup' for task $($task.Name)"
-        }
-
-        The script above produces the following output:
-
-        Running 'TaskSetup' for task Clean
-        Executing task, Clean...
-        Running 'TaskSetup' for task Compile
-        Executing task, Compile...
-        Running 'TaskSetup' for task Test
-        Executing task, Test...
-
-        Build Succeeded
-
-        .LINK
-        Assert
-        .LINK
-        Exec
-        .LINK
-        FormatTaskName
-        .LINK
-        Framework
-        .LINK
-        Get-PSakeScriptTasks
-        .LINK
-        Include
-        .LINK
-        Invoke-psake
-        .LINK
-        Properties
-        .LINK
-        Task
-        .LINK
-        TaskTearDown
+    Build Succeeded
+    ```
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [scriptblock]$setup
+        [scriptblock]$Setup
     )
 
-    $psake.context.Peek().taskSetupScriptBlock = $setup
+    Write-Debug "Registering TaskSetup scriptblock"
+    $psake.Context.Peek().taskSetupScriptBlock = $Setup
 }

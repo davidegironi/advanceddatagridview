@@ -1,343 +1,393 @@
-function Invoke-psake {
+# spell-checker:ignore notr bitness
+function Invoke-Psake {
     <#
-        .SYNOPSIS
-        Runs a psake build script.
+    .SYNOPSIS
+    Runs a psake build script.
 
-        .DESCRIPTION
-        This function runs a psake build script
+    .DESCRIPTION
+    This function runs a psake build script using a two-phase compile/run model.
+    The compile phase loads the build file and validates the dependency graph.
+    The run phase executes tasks in the resolved order.
 
-        .PARAMETER buildFile
-        The path to the psake build script to execute
+    A pre-compiled [PsakeBuildPlan] from Get-PsakeBuildPlan can be piped in to
+    skip the compile phase. When doing so, the build file is re-loaded for the
+    execution phase to resolve properties, setup, and teardown blocks.
 
-        .PARAMETER taskList
-        A comma-separated list of task names to execute
+    .PARAMETER BuildFile
+    The path to the psake build script to execute
 
-        .PARAMETER framework
-        The version of the .NET framework you want to use during build. You can append x86 or x64 to force a specific framework.
-        If not specified, x86 or x64 will be detected based on the bitness of the PowerShell process.
-        Possible values: '1.0', '1.1', '2.0', '2.0x86', '2.0x64', '3.0', '3.0x86', '3.0x64', '3.5', '3.5x86', '3.5x64', '4.0', '4.0x86', '4.0x64', '4.5', '4.5x86', '4.5x64', '4.5.1', '4.5.1x86', '4.5.1x64'
+    .PARAMETER TaskList
+    A comma-separated list of task names to execute
 
-        .PARAMETER docs
-        Prints a list of tasks and their descriptions
+    .PARAMETER Framework
+    The version of the .NET framework you want to use during build. You can
+    append x86 or x64 to force a specific framework. If not specified, x86 or
+    x64 will be detected based on the bitness of the PowerShell process.
+    Possible values: '4.0', '4.0x86', '4.0x64', '4.5', '4.5x86', '4.5x64',
+    '4.5.1', '4.5.1x86', '4.5.1x64', '4.6', '4.6.1', '4.6.2', '4.7', '4.7.1',
+    '4.7.2', '4.8', '4.8.1'
 
-        .PARAMETER parameters
-        A hashtable containing parameters to be passed into the current build script.
-        These parameters will be processed before the 'Properties' function of the script is processed.
-        This means you can access parameters from within the 'Properties' function!
+    .PARAMETER Docs
+    Prints a list of tasks and their descriptions
 
-        .PARAMETER properties
-        A hashtable containing properties to be passed into the current build script.
-        These properties will override matching properties that are found in the 'Properties' function of the script.
+    .PARAMETER Parameters
+    A hashtable containing parameters to be passed into the current build
+    script. These parameters will be processed before the 'Properties' function
+    of the script is processed.
 
-        .PARAMETER initialization
-        Parameter description
+    .PARAMETER Properties
+    A hashtable containing properties to be passed into the current build
+    script. These properties will override matching properties that are found in
+    the 'Properties' function of the script.
 
-        .PARAMETER nologo
-        Do not display the startup banner and copyright message.
+    .PARAMETER Initialization
+    A script block that will be executed before the tasks are executed.
 
-        .PARAMETER detailedDocs
-        Prints a more descriptive list of tasks and their descriptions.
+    .PARAMETER NoLogo
+    Do not display the startup banner and copyright message.
 
-        .PARAMETER notr
-        Do not display the time report.
+    .PARAMETER DetailedDocs
+    Prints a more descriptive list of tasks and their descriptions.
 
-        .EXAMPLE
-        Invoke-psake
+    .PARAMETER NoTimeReport
+    Do not display the time report.
 
-        Runs the 'default' task in the '.build.ps1' build script
+    .PARAMETER OutputFormat
+    Output format. 'Default' for console, 'JSON' for stdout JSON,
+    'GitHubActions' for workflow annotations (::error::, ::warning::,
+    ::debug::), 'Annotated' for console + annotation lines (VS Code
+    problem matcher). Falls back to PSAKE_OUTPUT_FORMAT env variable.
 
-        .EXAMPLE
-        Invoke-psake '.\build.ps1' Tests,Package
+    .PARAMETER NoCache
+    Bypass task caching. All tasks will execute regardless of cache state.
 
-        Runs the 'Tests' and 'Package' tasks in the '.build.ps1' build script
+    .PARAMETER CompileOnly
+    Return the build plan without executing any tasks. Delegates to
+    Get-PsakeBuildPlan. Useful for tooling and testing.
 
-        .EXAMPLE
-        Invoke-psake Tests
+    .PARAMETER Quiet
+    Suppress all console output. The PsakeBuildResult is still returned.
 
-        This example will run the 'Tests' tasks in the 'psakefile.ps1' build script. The 'psakefile.ps1' is assumed to be in the current directory.
+    .PARAMETER BuildPlan
+    A pre-compiled [PsakeBuildPlan] to execute, typically from Get-PsakeBuildPlan
+    via the pipeline. Compile-phase parameters (BuildFile, TaskList, Framework,
+    Docs, DetailedDocs, CompileOnly) are ignored when a plan is provided.
+    Note: the build file is re-loaded during the execution phase.
 
-        .EXAMPLE
-        Invoke-psake 'Tests, Package'
+    .INPUTS
+    PsakeBuildPlan
 
-        This example will run the 'Tests' and 'Package' tasks in the 'psakefile.ps1' build script. The 'psakefile.ps1' is assumed to be in the current directory.
+    A pre-compiled build plan from Get-PsakeBuildPlan, typically via the pipeline.
 
-        .EXAMPLE
-        Invoke-psake .\build.ps1 -docs
+    .EXAMPLE
+    Invoke-psake
 
-        Prints a report of all the tasks and their dependencies and descriptions and then exits
+    Runs the 'default' task in the 'psakefile.ps1' build script
 
-        .EXAMPLE
-        Invoke-psake .\parameters.ps1 -parameters @{"p1"="v1";"p2"="v2"}
+    .EXAMPLE
+    Invoke-psake '.\build.ps1' Tests,Package
 
-        Runs the build script called 'parameters.ps1' and passes in parameters 'p1' and 'p2' with values 'v1' and 'v2'
+    Runs the 'Tests' and 'Package' tasks in the 'build.ps1' build script
 
-        Here's the .\parameters.ps1 build script:
+    .EXAMPLE
+    Invoke-psake -CompileOnly
 
-        properties {
-            $my_property = $p1 + $p2
-        }
+    Returns the build plan without executing any tasks.
 
-        task default -depends TestParams
+    .EXAMPLE
+    Get-PsakeBuildPlan | Invoke-Psake
 
-        task TestParams {
-            Assert ($my_property -ne $null) '$my_property should not be null'
-        }
+    Compiles the build plan then executes it. The build file is re-loaded
+    during the execution phase.
 
-        Notice how you can refer to the parameters that were passed into the script from within the "properties" function.
-        The value of the $p1 variable should be the string "v1" and the value of the $p2 variable should be "v2".
+    .EXAMPLE
+    Invoke-psake -OutputFormat JSON
 
-        .EXAMPLE
-        Invoke-psake .\properties.ps1 -properties @{"x"="1";"y"="2"}
-
-        Runs the build script called 'properties.ps1' and passes in parameters 'x' and 'y' with values '1' and '2'
-
-        This feature allows you to override existing properties in your build script.
-
-        Here's the .\properties.ps1 build script:
-
-        properties {
-            $x = $null
-            $y = $null
-            $z = $null
-        }
-
-        task default -depends TestProperties
-
-        task TestProperties {
-            Assert ($x -ne $null) "x should not be null"
-            Assert ($y -ne $null) "y should not be null"
-            Assert ($z -eq $null) "z should be null"
-        }
-
-        .NOTES
-        ---- Exceptions ----
-
-        If there is an exception thrown during the running of a build script psake will set the '$psake.build_success' variable to $false.
-        To detect failue outside PowerShell (for example by build server), finish PowerShell process with non-zero exit code when '$psake.build_success' is $false.
-        Calling psake from 'cmd.exe' with 'psake.cmd' will give you that behaviour.
-
-        ---- $psake variable ----
-
-        When the psake module is loaded a variable called $psake is created which is a hashtable
-        containing some variables:
-
-        $psake.version                      # contains the current version of psake
-        $psake.context                      # holds onto the current state of all variables
-        $psake.run_by_psake_build_tester    # indicates that build is being run by psake-BuildTester
-        $psake.config_default               # contains default configuration
-                                            # can be overriden in psake-config.ps1 in directory with psake.psm1 or in directory with current build script
-        $psake.build_success                # indicates that the current build was successful
-        $psake.build_script_file            # contains a System.IO.FileInfo for the current build script
-        $psake.build_script_dir             # contains the fully qualified path to the current build script
-        $psake.error_message                # contains the error message which caused the script to fail
-
-        You should see the following when you display the contents of the $psake variable right after importing psake
-
-        PS projects:\psake\> Import-Module .\psake.psm1
-        PS projects:\psake\> $psake
-
-        Name                           Value
-        ----                           -----
-        run_by_psake_build_tester      False
-        version                        4.2
-        build_success                  False
-        build_script_file
-        build_script_dir
-        config_default                 @{framework=3.5; ...
-        context                        {}
-        error_message
-
-        After a build is executed the following $psake values are updated: build_script_file, build_script_dir, build_success
-
-        PS projects:\psake\> Invoke-psake .\examples\psakefile.ps1
-        Executing task: Clean
-        Executed Clean!
-        Executing task: Compile
-        Executed Compile!
-        Executing task: Test
-        Executed Test!
-
-        Build Succeeded!
-
-        ----------------------------------------------------------------------
-        Build Time Report
-        ----------------------------------------------------------------------
-        Name    Duration
-        ----    --------
-        Clean   00:00:00.0798486
-        Compile 00:00:00.0869948
-        Test    00:00:00.0958225
-        Total:  00:00:00.2712414
-
-        PS projects:\psake\> $psake
-
-        Name                           Value
-        ----                           -----
-        build_script_file              YOUR_PATH\examples\psakefile.ps1
-        run_by_psake_build_tester      False
-        build_script_dir               YOUR_PATH\examples
-        context                        {}
-        version                        4.2
-        build_success                  True
-        config_default                 @{framework=3.5; ...
-        error_message
-
-        .LINK
-        Assert
-        .LINK
-        Exec
-        .LINK
-        FormatTaskName
-        .LINK
-        Framework
-        .LINK
-        Get-PSakeScriptTasks
-        .LINK
-        Include
-        .LINK
-        Properties
-        .LINK
-        Task
-        .LINK
-        TaskSetup
-        .LINK
-        TaskTearDown
-        .LINK
-        Properties
+    Runs the build and outputs the result as JSON.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Position = 0, Mandatory = $false)]
-        [string]$buildFile,
+        [string]$BuildFile,
 
         [Parameter(Position = 1, Mandatory = $false)]
-        [string[]]$taskList = @(),
+        [string[]]$TaskList = @('default'),
 
         [Parameter(Position = 2, Mandatory = $false)]
-        [string]$framework,
+        [string]$Framework,
 
         [Parameter(Position = 3, Mandatory = $false)]
-        [switch]$docs = $false,
+        [switch]$Docs = $false,
 
         [Parameter(Position = 4, Mandatory = $false)]
-        [hashtable]$parameters = @{},
+        [hashtable]$Parameters = @{},
 
         [Parameter(Position = 5, Mandatory = $false)]
-        [hashtable]$properties = @{},
+        [hashtable]$Properties = @{},
 
         [Parameter(Position = 6, Mandatory = $false)]
         [alias("init")]
-        [scriptblock]$initialization = {},
+        [scriptblock]$Initialization = {},
 
         [Parameter(Position = 7, Mandatory = $false)]
-        [switch]$nologo,
+        [switch]$NoLogo,
 
         [Parameter(Position = 8, Mandatory = $false)]
-        [switch]$detailedDocs,
+        [switch]$DetailedDocs,
 
         [Parameter(Position = 9, Mandatory = $false)]
-        [switch]$notr # disable time report
+        [Alias("notr")]
+        [switch]$NoTimeReport,
+
+        [Parameter(Mandatory = $false)]
+        [ValidateSet('Default', 'JSON', 'GitHubActions', 'Annotated')]
+        [string]$OutputFormat = 'Default',
+
+        [Parameter(Mandatory = $false)]
+        [switch]$NoCache,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$CompileOnly,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$Quiet,
+
+        [Parameter(ValueFromPipeline)]
+        [PsakeBuildPlan]$BuildPlan
     )
 
-    try {
-        if (-not $nologo) {
-            "psake version {0}$($script:nl)Copyright (c) 2010-2018 James Kovacs & Contributors$($script:nl)" -f $psake.version
+    begin {
+        # Note: $psake var is instantiated by the psake.psm1
+
+        #region Store Script Variables
+        $script:Framework = $Framework
+        $script:Docs = $Docs
+        $script:DetailedDocs = $DetailedDocs
+        $script:Properties = $Properties
+        $script:Initialization = $Initialization
+        $script:Parameters = $Parameters
+        $script:NoTimeReport = $NoTimeReport
+        #endregion Store Script Variables
+
+        # Apply env-var fallback when -OutputFormat was not explicitly passed
+        if (-not $PSBoundParameters.ContainsKey('OutputFormat')) {
+            $validateSet = $MyInvocation.MyCommand.Parameters['OutputFormat'].Attributes |
+                Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
+                Select-Object -First 1
+            if ($validateSet -and $env:PSAKE_OUTPUT_FORMAT -in $validateSet.ValidValues) {
+                $OutputFormat = $env:PSAKE_OUTPUT_FORMAT
+            }
         }
-        if (!$buildFile) {
-           $buildFile = Get-DefaultBuildFile
-        }
-        elseif (!(Test-Path $buildFile -PathType Leaf) -and ($null -ne (Get-DefaultBuildFile -UseDefaultIfNoneExist $false))) {
-            # If the default file exists and the given "buildfile" isn't found assume that the given
-            # $buildFile is actually the target Tasks to execute in the $config.buildFileName script.
-            $taskList = $buildFile.Split(', ')
-            $buildFile = Get-DefaultBuildFile
-        }
 
-        $psake.error_message = $null
+        # Set output format for Write-BuildMessage
+        $script:CurrentOutputFormat = if ($Quiet) { 'Quiet' } else { $OutputFormat }
 
-        ExecuteInBuildFileScope $buildFile $MyInvocation.MyCommand.Module {
-            param($currentContext, $module)
+        Write-Debug "Invoke-Psake: BuildFile='$BuildFile' TaskList='$($TaskList -join ', ')' OutputFormat='$OutputFormat' NoCache=$NoCache CompileOnly=$CompileOnly Quiet=$Quiet"
+    }
 
-            $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-
-            if ($docs -or $detailedDocs) {
-                WriteDocumentation($detailedDocs)
-                return
+    process {
+        # === COMPILE-ONLY: delegate to Get-PsakeBuildPlan ===
+        # This is the inversion point: Invoke-Psake calls Get-PsakeBuildPlan,
+        # not the other way around. Early return avoids the try/finally below
+        # so Restore-Environment is handled entirely by Get-PsakeBuildPlan.
+        if (-not $BuildPlan -and $CompileOnly) {
+            if (!$BuildFile) {
+                $BuildFile = Get-DefaultBuildFile
+            } elseif (
+                !(Test-Path $BuildFile -PathType Leaf) -and
+                ($null -ne (Get-DefaultBuildFile -UseDefaultIfNoneExist $false))
+            ) {
+                $TaskList = $BuildFile.Split(', ')
+                $BuildFile = Get-DefaultBuildFile
             }
 
-            try {
-                foreach ($key in $parameters.keys) {
-                    if (test-path "variable:\$key") {
-                        set-item -path "variable:\$key" -value $parameters.$key -WhatIf:$false -Confirm:$false | out-null
+            $plan = Get-PsakeBuildPlan -BuildFile $BuildFile -TaskList $TaskList
+            $psake.build_success = $plan.IsValid
+            return $plan
+        }
+
+        $buildResult = $null
+        $script:buildResultOut = $null
+
+        try {
+            if (-not $NoLogo -and -not $Quiet -and $OutputFormat -ne 'JSON') {
+                Write-BuildMessage ((
+                        ("psake version {0}" -f $psake.version),
+                        "Copyright (c) 2010-2026 James Kovacs & Contributors"
+                    ) -join $script:nl) "Heading"
+            }
+
+            $psake.error_message = $null
+
+            if ($BuildPlan) {
+                # === PIPELINE INPUT: Execute a pre-compiled plan ===
+                # The build file is re-loaded here so that property blocks,
+                # setup/teardown hooks, and includes are resolved in a fresh
+                # execution context. Compile-phase parameters (BuildFile,
+                # TaskList, Framework, Docs, DetailedDocs, CompileOnly) are
+                # ignored because the plan is already compiled.
+                Invoke-InBuildFileScope -BuildFile $BuildPlan.BuildFile -Module $MyInvocation.MyCommand.Module -ScriptBlock {
+                    param($CurrentContext, $Module)
+
+                    $invokeBuildPlanSplat = @{
+                        Plan           = $BuildPlan
+                        NoCache        = $NoCache
+                        Module         = $Module
+                        CurrentContext = $CurrentContext
+                        Parameters     = $script:Parameters
+                        Properties     = $script:Properties
+                        Initialization = $script:Initialization
+                    }
+                    Invoke-BuildPlan @invokeBuildPlanSplat
+                    $buildResult = $script:buildResultOut
+
+                    if ($buildResult.Success) {
+                        $successMsg = $msgs.psake_success -f $BuildPlan.BuildFile
+                        if (-not $Quiet -and $OutputFormat -ne 'JSON') {
+                            Write-BuildMessage ("$($script:nl)${successMsg}$($script:nl)") "Success"
+                        }
+                    }
+
+                    if (-not $script:NoTimeReport -and -not $Quiet -and $OutputFormat -ne 'JSON') {
+                        Write-TaskTimeSummary $buildResult.Duration
+                    }
+                }
+
+                $buildResult = $script:buildResultOut
+                $psake.build_success = $true
+                if ($buildResult) {
+                    $buildResult.Success = $true
+                }
+
+            } else {
+                # === STANDARD PATH: resolve build file, compile, and run ===
+                if (!$BuildFile) {
+                    $BuildFile = Get-DefaultBuildFile
+                } elseif (
+                    !(Test-Path $BuildFile -PathType Leaf) -and
+                    ($null -ne (Get-DefaultBuildFile -UseDefaultIfNoneExist $false))
+                ) {
+                    $TaskList = $BuildFile.Split(', ')
+                    $BuildFile = Get-DefaultBuildFile
+                }
+
+                Invoke-InBuildFileScope -BuildFile $BuildFile -Module $MyInvocation.MyCommand.Module -ScriptBlock {
+                    param($CurrentContext, $Module)
+
+                    if ($script:Docs -or $script:DetailedDocs) {
+                        if ($script:DetailedDocs) {
+                            Write-Documentation -ShowDetailed:$true
+                        } else {
+                            Write-Documentation
+                        }
+                        return
+                    }
+
+                    # Compile the build plan
+                    $effectiveTaskList = if ($TaskList -and $TaskList.Count -gt 0) {
+                        $TaskList
+                    } elseif ($CurrentContext.tasks.ContainsKey('default')) {
+                        @('default')
                     } else {
-                        new-item -path "variable:\$key" -value $parameters.$key -WhatIf:$false -Confirm:$false | out-null
+                        @()
+                    }
+
+                    Write-Debug "Starting compile phase"
+                    $plan = Compile-BuildPlan -BuildFile $BuildFile -TaskList $effectiveTaskList
+
+                    if (-not $plan.IsValid) {
+                        # Plain throw (not ThrowTerminatingError): the outer
+                        # try/catch in Invoke-Psake populates $psake.error_message
+                        # and returns a failed PsakeBuildResult. Calling
+                        # ThrowTerminatingError on a captured outer $PSCmdlet
+                        # from within this scriptblock bypasses that catch.
+                        throw ($plan.ValidationErrors -join "`n")
+                    }
+
+                    Write-Debug "Compile phase complete, starting run phase"
+                    # === RUN PHASE ===
+                    $invokeBuildPlanSplat = @{
+                        Plan           = $plan
+                        NoCache        = $NoCache
+                        Module         = $Module
+                        CurrentContext = $CurrentContext
+                        Parameters     = $script:Parameters
+                        Properties     = $script:Properties
+                        Initialization = $script:Initialization
+                    }
+                    Invoke-BuildPlan @invokeBuildPlanSplat
+                    $buildResult = $script:buildResultOut
+
+                    if ($buildResult.Success) {
+                        $successMsg = $msgs.psake_success -f $BuildFile
+                        if (-not $Quiet -and $OutputFormat -ne 'JSON') {
+                            Write-BuildMessage ("$($script:nl)${successMsg}$($script:nl)") "Success"
+                        }
+                    }
+
+                    if (-not $script:NoTimeReport -and -not $Quiet -and $OutputFormat -ne 'JSON') {
+                        Write-TaskTimeSummary $buildResult.Duration
                     }
                 }
-            } catch {
-                WriteColoredOutput "Parameter '$key' is null" -foregroundcolor Red
-                throw
-            }
 
-            # The initial dot (.) indicates that variables initialized/modified in the propertyBlock are available in the parent scope.
-            while ($currentContext.properties.Count -gt 0) {
-                $propertyBlock = $currentContext.properties.Pop()
-                . $propertyBlock
-            }
+                if ($Docs -or $DetailedDocs) {
+                    $psake.build_success = $true
+                    return
+                }
 
-            foreach ($key in $properties.keys) {
-                if (test-path "variable:\$key") {
-                    set-item -path "variable:\$key" -value $properties.$key -WhatIf:$false -Confirm:$false | out-null
+                $buildResult = $script:buildResultOut
+                $psake.build_success = $true
+
+                if ($buildResult) {
+                    $buildResult.Success = $true
                 }
             }
 
-            # Simple dot sourcing will not work. We have to force the script block into our
-            # module's scope in order to initialize variables properly.
-            . $module $initialization
+        } catch {
+            $psake.build_success = $false
+            $psake.error_message = Format-ErrorMessage $_
+            $psake.error_record = $_
 
-            & $currentContext.buildSetupScriptBlock
+            if ($buildResult) {
+                Assert ($buildResult -is [PsakeBuildResult]) "Expected build result to be of type PsakeBuildResult. Is $($buildResult.GetType().FullName)"
+                $buildResult.Success = $false
+                $buildResult.ErrorMessage = $psake.error_message
+                $buildResult.ErrorRecord = $_
+            } else {
+                $buildResult = [PsakeBuildResult]::new()
+                $buildResult.Success = $false
+                $buildResult.BuildFile = if ($BuildPlan) { $BuildPlan.BuildFile } else { $BuildFile }
+                $buildResult.ErrorMessage = $psake.error_message
+                $buildResult.CompletedAt = [datetime]::UtcNow
+                $buildResult.ErrorRecord = $_
+            }
 
-            # Execute the list of tasks or the default task
-            try {
-                if ($taskList) {
-                    foreach ($task in $taskList) {
-                        invoke-task $task
+            $inNestedScope = ($psake.Context.count -gt 1)
+            if ( $inNestedScope ) {
+                # Blanket rethrow: preserve the original ErrorRecord so the
+                # outer psake invocation sees the untouched failure.
+                throw $_
+            } else {
+                if (!$psake.run_by_psake_build_tester) {
+                    if (-not $Quiet -and $OutputFormat -ne 'JSON') {
+                        Write-BuildMessage $psake.error_message "Error"
                     }
-                } elseif ($currentContext.tasks.default) {
-                    invoke-task default
-                } else {
-                    throw $msgs.error_no_default_task
                 }
             }
-            finally {
-                & $currentContext.buildTearDownScriptBlock
-            }
-
-            $successMsg = $msgs.psake_success -f $buildFile
-            WriteColoredOutput ("$($script:nl)${successMsg}$($script:nl)") -foregroundcolor Green
-
-            $stopwatch.Stop()
-            if (-not $notr) {
-                WriteTaskTimeSummary $stopwatch.Elapsed
-            }
+        } finally {
+            Restore-Environment
         }
 
-        $psake.build_success = $true
-
-    } catch {
-        $psake.build_success = $false
-        $psake.error_message = FormatErrorMessage $_
-
-        # if we are running in a nested scope (i.e. running a psake script from a psake script) then we need to re-throw the exception
-        # so that the parent script will fail otherwise the parent script will report a successful build
-        $inNestedScope = ($psake.context.count -gt 1)
-        if ( $inNestedScope ) {
-            throw $_
-        } else {
-            if (!$psake.run_by_psake_build_tester) {
-                WriteColoredOutput $psake.error_message -foregroundcolor Red
+        # Only emit the result when at the outermost invocation level.
+        # Nested Invoke-psake calls (Context still has the outer entry on the stack
+        # before Restore-Environment popped the inner one) must not emit PsakeBuildResult
+        # into the outer call's success stream — that would pollute the outer $output.
+        if ($psake.Context.Count -eq 0) {
+            if ($OutputFormat -eq 'JSON' -and $buildResult) {
+                $buildResult | ConvertTo-Json -Depth 3 -WarningAction Ignore
+            } else {
+                return $buildResult
             }
         }
-    } finally {
-        CleanupEnvironment
     }
 }

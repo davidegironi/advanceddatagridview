@@ -1,5 +1,5 @@
 ﻿#-------------------------------------
-# AutoBuild 1.0.2.3
+# AutoBuild 1.0.2.4
 # Copyright (c) 2012 Davide Gironi
 #
 # a Build automation script that runs on psake (https://github.com/psake/psake)
@@ -495,7 +495,7 @@ task Test -depends Build {
 							
 							Write-Host -ForegroundColor Green "Running tests " $test.Name " on " $targetFrameworkName
 											
-							exec { dotnet test "$sourceDir\$projectFile" -c "Release" -f "$targetFrameworkName" | Out-Default }
+							exec { dotnet test "$sourceDir\$projectFile" -c "Release" -f "$targetFrameworkName" --no-build --no-restore | Out-Default }
 						}
 					}
 				}
@@ -508,7 +508,7 @@ task Test -depends Build {
 					{
 						Write-Host -ForegroundColor Green "Running tests " $test.Name
 											
-						exec { dotnet test "$sourceDir\$projectFile" -c "Release" | Out-Default }
+						exec { dotnet test "$sourceDir\$projectFile" -c "Release" --no-build --no-restore | Out-Default }
 					}
 				}
 			}
