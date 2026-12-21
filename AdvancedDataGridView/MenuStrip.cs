@@ -266,6 +266,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Set the max checklist nodes
         /// </summary>
+        [System.ComponentModel.DefaultValue(DefaultMaxChecklistNodes)]
         public int MaxChecklistNodes
         {
             get
@@ -308,36 +309,43 @@ namespace Zuby.ADGV
         /// <summary>
         /// Get or Set the Filter Sort enabled
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool IsSortEnabled { get; set; }
 
         /// <summary>
         /// Get or Set the Filter enabled
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool IsFilterEnabled { get; set; }
 
         /// <summary>
         /// Get or Set the Filter Checklist enabled
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool IsFilterChecklistEnabled { get; set; }
 
         /// <summary>
         /// Get or Set the Filter Custom enabled
         /// </summary>
+        [System.ComponentModel.DefaultValue(false)]
         public bool IsFilterCustomEnabled { get; set; }
 
         /// <summary>
         /// Get or Set the Filter DateAndTime enabled
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool IsFilterDateAndTimeEnabled { get; set; }
 
         /// <summary>
         /// Get or Set the NOT IN logic for Filter
         /// </summary>
+        [System.ComponentModel.DefaultValue(false)]
         public bool IsFilterNOTINLogicEnabled { get; set; }
 
         /// <summary>
         /// Set the text filter search nodes behaviour
         /// </summary>
+        [System.ComponentModel.DefaultValue(DefaultCheckTextFilterRemoveNodesOnSearch)]
         public bool DoesTextFilterRemoveNodesOnSearch
         {
             get
@@ -353,6 +361,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Number of nodes to enable the TextChanged delay on text filter
         /// </summary>
+        [System.ComponentModel.DefaultValue(DefaultTextFilterTextChangedDelayNodes)]
         public int TextFilterTextChangedDelayNodes
         {
             get
@@ -368,6 +377,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Delay milliseconds for TextChanged delay on text filter
         /// </summary>
+        [System.ComponentModel.DefaultValue(DefaultTextFilterTextChangedDelayMs)]
         public int TextFilterTextChangedDelayMs
         {
             get
@@ -383,6 +393,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Get or Set the Filter Text focus OnShow
         /// </summary>
+        [System.ComponentModel.DefaultValue(false)]
         public bool FilterTextFocusOnShow { get; set; }
 
         #endregion

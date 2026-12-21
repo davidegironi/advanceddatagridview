@@ -360,6 +360,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// SortStringChanged event called before DataSource update after sort changed is triggered
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool SortStringChangedInvokeBeforeDatasourceUpdate
         {
             get
@@ -375,6 +376,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// FilterStringChanged event called before DataSource update after sort changed is triggered
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool FilterStringChangedInvokeBeforeDatasourceUpdate
         {
             get
@@ -736,6 +738,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Get or Set Filter and Sort status
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool FilterAndSortEnabled
         {
             get
@@ -1274,6 +1277,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Get or Set the max filter button image height
         /// </summary>
+        [System.ComponentModel.DefaultValue(ColumnHeaderCell.FilterButtonImageDefaultSize)]
         public int MaxFilterButtonImageHeight
         {
             get
@@ -1294,6 +1298,7 @@ namespace Zuby.ADGV
         /// <summary>
         /// Get or Set the max filter button image height of all cells
         /// </summary>
+        [System.ComponentModel.DefaultValue(ColumnHeaderCell.FilterButtonImageDefaultSize)]
         internal int MaxAllCellHeight
         {
             get
