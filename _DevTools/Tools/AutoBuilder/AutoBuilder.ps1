@@ -1,5 +1,5 @@
 ﻿#-------------------------------------
-# AutoBuild 1.0.2.4
+# AutoBuild 1.0.2.5
 # Copyright (c) 2012 Davide Gironi
 #
 # a Build automation script that runs on psake (https://github.com/psake/psake)
@@ -353,7 +353,7 @@ task ReleaseBin -depends CleanWorking, UpdateVersion, Build {
 			cmd /c $cmdexec
 		}
 	}
-	
+
 	#package bin files
 	Write-Host -ForegroundColor Green  "Package Binary files"
 	Write-Host
@@ -486,9 +486,9 @@ task Test -depends Build {
 			{
 				ForEach ($test in $tests)
 				{
-					$targetFrameworks = GetTargetFrameworks($projectDirectoryFileInfo)
 					if ($projectName -eq $test.Name)
 					{
+						$targetFrameworks = GetTargetFrameworks($projectDirectoryFileInfo)
 						ForEach($targetFramework in $targetFrameworks)
 						{	
 							$targetFrameworkName = $targetFramework.Name
@@ -548,13 +548,17 @@ function GetTargetFrameworks($projectPath) {
 	$results = @()
 	[xml]$projectPathXml = Get-Content -Path $projectPath
 	$targetFrameworks = $projectPathXml.Project.PropertyGroup.TargetFrameworks
-	if ($targetFrameworks) {
-		$frameworks = $targetFrameworks -split ';'
-		foreach ($framework in $frameworks) {
-			$results += New-Object PSObject -Property @{ Name = $framework }
-		}
+	if (-not $targetFrameworks) {
+		$targetFrameworks = $projectPathXml.Project.PropertyGroup.TargetFramework
 	}
-	
+	if (-not $targetFrameworks) {
+		throw "No target framework found in $projectPath"
+	}
+	$frameworks = $targetFrameworks -split ';'
+	foreach ($framework in $frameworks) {
+		$results += New-Object PSObject -Property @{ Name = $framework }
+	}
+
 	return $results
 }
 
